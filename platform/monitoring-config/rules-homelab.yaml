@@ -107,6 +107,23 @@ spec:
           annotations:
             summary: "The {{ $labels.writer }} textfile writer stopped - the backup ages it reports are frozen"
             description: "pve: afda-pve-textfile.timer on pve1; observer-jobs: afda-jobs-textfile.timer on the observer; observer-jobprobe: afda-jobprobe.timer on the observer."
+        - alert: GuestDown
+          # ev-247 A: a guest that should run reads stopped for 20 minutes. A guest sat stopped for 4 days
+          # 10 hours after an interrupted lab reset and nothing alerted: this metric (the pve1 textfile,
+          # every 10 min) was only on a dashboard. A normal lab reset takes about 16 s and never fires it.
+          # THE EXCLUSION LIST is the guests the estate declares stopped (proxmox STATE hosted_guests,
+          # expected_power: stopped) - 100, 101, 230, the ramp lab 270-275 - plus 9000-9999, the templates
+          # and the packer bootstrap (template_registry; they are never run). It is NOT hand-kept: the estate
+          # repo's scripts/tests/test_guest_down_alert.py compares this regex with those STATE lines and
+          # fails when either side moves. Change both together. A missing VM is caught by estate_liveness
+          # GUESTS, and the metric going silent by TextfileWriterStale.
+          expr: afda_pve_guest_running{vmid!~"100|101|230|27[0-5]|9[0-9]{3}"} == 0
+          for: 20m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Guest {{ $labels.vmid }} ({{ $labels.name }}) has been stopped for 20 minutes"
+            description: "proxmox STATE declares it should run. On pve1: qm list / pct list, then the task log (the last task on it). If it is meant to stay off, add expected_power: stopped to its hosted_guests line in the estate repo AND its vmid to this rule's exclusion regex (a test compares the two)."
     - name: homelab-services
       rules:
         - alert: ObserverDown
