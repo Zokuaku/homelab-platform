@@ -1,3 +1,7 @@
+# PUBLIC REPLACEMENT (estate bl-215): the private original names this house's real addresses, so the
+# published copy carries RFC 5737 documentation addresses instead (192.0.2.0/24 = the LAN hosts,
+# 198.51.100.0/24 = the pod network). Substitute your own cluster's values.
+#
 # Fence for the two monitoring UIs that have NO login (estate s86, 2026-10-16):
 # alertmanager.example.com + prometheus.example.com, the operator's workstation only.
 #
@@ -11,10 +15,10 @@
 # ALLOWED IN:
 #   - every pod in the cluster (Grafana -> Prometheus, Prometheus -> Alertmanager, the operator,
 #     each pod's own config-reloader scrape) - namespaceSelector {}
-#   - the pod network 10.42.0.0/16 and the node 192.0.2.10: traffic that starts on the node
-#     itself (kubelet probes; a curl to the ClusterIP from k3s-node-1) arrives from the bridge address
+#   - the pod network 198.51.100.0/24 and the node 192.0.2.10: traffic that starts on the node
+#     itself (kubelet probes; a curl to the ClusterIP from the node) arrives from the bridge address
 #   - 192.0.2.20 Traefik - the two routes
-#   - 192.0.2.40 the Docker host - Dashy's status dots and Uptime Kuma (health endpoints)
+#   - 192.0.2.21 the second host - Dashy's status dots and Uptime Kuma (health endpoints)
 #   - 192.0.2.50 the observer - ev-223 estate status feed, the query API
 # Anything else on the LAN: dropped at the pod.
 apiVersion: networking.k8s.io/v1
@@ -32,8 +36,8 @@ spec:
   ingress:
     - from:
         - namespaceSelector: {}
-        - ipBlock: {cidr: 10.42.0.0/16}
+        - ipBlock: {cidr: 198.51.100.0/24}
         - ipBlock: {cidr: 192.0.2.10/32}
         - ipBlock: {cidr: 192.0.2.20/32}
-        - ipBlock: {cidr: 192.0.2.40/32}
+        - ipBlock: {cidr: 192.0.2.21/32}
         - ipBlock: {cidr: 192.0.2.50/32}
