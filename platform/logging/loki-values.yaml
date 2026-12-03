@@ -52,6 +52,21 @@ loki:
   compactor:
     retention_enabled: true
     delete_request_store: filesystem
+  # THE RULER (estate ev-194 B, 2026-12): Loki's in-process ruler (a module of this single binary, no
+  # new pod) evaluates the silence rules the estate renders from every STATE's observability block
+  # (platform/logging-rules/loki-rules-silence.yaml, a ConfigMap with the label loki_rule) and sends
+  # firing ones to the in-cluster Alertmanager, which mails them like every other alert. Rules are
+  # read from local files: the chart's rules sidecar (sidecar.rules below) writes the ConfigMap into
+  # /rules/fake - 'fake' is the tenant name of a Loki with auth_enabled false. Before this the ruler
+  # module ran but had no rules directory and no Alertmanager (read live, 2026-12-03: the rules API
+  # answered 'unable to read rule dir /var/loki/rules/fake').
+  rulerConfig:
+    alertmanager_url: http://monitoring-alertmanager.monitoring.svc.cluster.local:9093
+    enable_api: true
+    storage:
+      type: local
+      local:
+        directory: /rules
 
 singleBinary:
   replicas: 1
@@ -65,6 +80,14 @@ singleBinary:
       memory: 256Mi
     limits:
       memory: 1Gi
+
+# The rules sidecar (chart default on) mounts one emptyDir in BOTH containers at sidecar.rules.folder and
+# watches ConfigMaps labelled loki_rule in this namespace. The folder is the tenant directory under the
+# ruler's local directory (rulerConfig.storage.local.directory above), so a ConfigMap key lands as
+# /rules/fake/<key> (estate ev-194 B).
+sidecar:
+  rules:
+    folder: /rules/fake
 
 # SingleBinary runs every target — scale the scalable-mode deployments to zero.
 read:
