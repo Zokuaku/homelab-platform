@@ -18,7 +18,8 @@ kubeEtcd:
 
 prometheus:
   prometheusSpec:
-    retention: 15d                    # #89 decision (2026-08-17)
+    retention: 30d                    # ev-249 D (the operator s135): a 28d SLO window needs 28d of samples; was 15d (#89).
+                                      # +~9.4 GB on k3s-node-1 (TSDB 9.4 GB at 15d; / had 48 GB free of 103, read 2026-12-03)
     # Select ServiceMonitors/Rules from ANY app regardless of Helm release label —
     # podinfo's monitor now, bl-083's generated PrometheusRules later.
     serviceMonitorSelectorNilUsesHelmValues: false
