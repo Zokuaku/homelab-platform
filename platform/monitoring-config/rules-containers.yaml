@@ -1,0 +1,60 @@
+# Container memory alerts for every namespace (estate EVOLUTION ev-255, s142). Why they exist: the
+# CI runner manager was OOMKilled at its 256Mi limit and orphaned a pipeline's jobs (MR !281, 2026-12-06),
+# and Velero was OOMKilled mid backup-deletion the day before (2026-12-05 09:07Z) - no rule saw either.
+# KubePodCrashLooping does not fire on one restart every few days.
+#
+# Memory is judged on RSS (anonymous memory), not the working set: the working set counts reclaimable
+# kernel cache. The Alloy DaemonSet reads 0.99 of its limit on working set while its own memory is
+# 0.45 - about 100 MiB of its 'usage' is dentry cache from tailing /var/log/pods, given back under
+# pressure (cgroup memory.events: limit reached 1216 times, oom_kill 0). A tmpfs (medium: Memory)
+# emptyDir is shmem - charged to the container but NOT in RSS, so ContainerMemoryNearLimit cannot see
+# it; ContainerOOMKilled still catches the kill. Two such volumes can be large (read s142):
+# studylab-db's Postgres shm and vault-backup's work dir (a raft snapshot, sizeLimit 512Mi); the
+# runner, prometheus and alertmanager ones hold config files of a few KB.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: containers
+  namespace: monitoring
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  groups:
+    - name: container-memory
+      rules:
+        - alert: ContainerOOMKilled
+          # the restart and the reason together: last_terminated_reason alone stays 1 until the next restart
+          expr: >-
+            (increase(kube_pod_container_status_restarts_total[15m]) > 0)
+            and on (namespace, pod, container)
+            (kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1)
+          for: 0m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} [{{ $labels.container }}] was killed at its memory limit"
+            description: >-
+              The kernel killed the container for exceeding its memory limit and Kubernetes restarted it.
+              Whatever it was doing is lost - a CI runner manager orphans its running jobs (Retry the
+              pipeline, then kubectl -n gitlab-runner delete pod --field-selector=status.phase=Failed);
+              Velero leaves a DeleteBackupRequest InProgress (VeleroBackupsNotExpiring). Read the
+              service's STATE failure_modes, then its memory: container_memory_rss against
+              kube_pod_container_resource_limits over 21 days, and size the limit from the peak.
+        - alert: ContainerMemoryNearLimit
+          # 0.8 held 10 m, derived from the runner's 21-day RSS series (s142): its plateau ran 10-20 min
+          # above 0.8 on 6 of 21 days and never above 0.9 for a whole minute, so 0.9 or a 30 m hold never fires
+          expr: >-
+            (
+              max by (namespace, pod, container) (container_memory_rss{container!="", container!="POD"})
+              / on (namespace, pod, container)
+              max by (namespace, pod, container) (kube_pod_container_resource_limits{resource="memory"})
+            ) > 0.8
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} [{{ $labels.container }}] holds {{ $value | humanizePercentage }} of its memory limit"
+            description: >-
+              Its own memory (RSS) has stayed above 80% of its limit for 10 minutes - a burst away from an
+              OOM kill. Raise the limit in its values file from the 21-day peak, or find what grew. A CI job
+              pod near its 1Gi is the job itself (it shows in CI, not as a restart).

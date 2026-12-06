@@ -97,12 +97,15 @@ podSecurityContext:
   runAsUser: 100
   fsGroup: 65533
 
+# The manager's own memory (ev-255, s142): it idles near 34 MiB but holds ~215 MiB while CI runs and
+# peaked 239 MiB at concurrent 6 - the old 256Mi limit (sized for concurrent 2) OOMKilled it mid-pipeline
+# and orphaned every running job. Request = the CI plateau, limit ~2x the peak.
 resources:
   requests:
     cpu: 50m
-    memory: 128Mi
-  limits:
     memory: 256Mi
+  limits:
+    memory: 512Mi
 
 metrics:
   enabled: true            # :9252 — a ServiceMonitor can join the monitoring stack later

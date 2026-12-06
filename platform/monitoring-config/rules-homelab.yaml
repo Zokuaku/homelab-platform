@@ -55,6 +55,24 @@ spec:
           annotations:
             summary: "Velero's nightly backup is stale or failed"
             description: "kubectl -n velero get backups.velero.io --sort-by=.status.completionTimestamp"
+        - alert: VeleroBackupsNotExpiring
+          # ev-255 (s142): steady state over 21 days is 10 backups, 11 for the hour between the 08:30Z
+          # nightly and the hourly GC (a kept drill backup adds one). 12+ for a whole day = an expired
+          # backup is not being deleted - the 2026-12-05 09:07Z OOM kill orphaned a DeleteBackupRequest
+          # InProgress and the count stuck at 12; velero_backup_deletion_failure_total stays 0 for that
+          expr: min_over_time(velero_backup_total[24h]) > 11
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Velero holds {{ $value }} backups all day - expired backups are not being deleted"
+            description: >-
+              kubectl -n velero get deletebackuprequests.velero.io - a request InProgress for hours,
+              or none for a backup past its .status.expiration, is stuck. A Velero restart (ContainerOOMKilled)
+              does not resume an InProgress deletion: re-issue it with
+              kubectl -n velero exec deploy/velero -c velero -- /velero backup delete <name> --confirm
+              (it replaces the stuck request). Expired backups keep their kopia data in the MinIO bucket
+              until then.
         - alert: ObserverJobStale
           # a job that has not run since the observer booted (last run 0) is not judged
           expr: ((time() - afda_job_last_success_timestamp_seconds) > (afda_job_expected_interval_seconds * 1.1 + 7200)) and on (unit) (afda_job_last_run_timestamp_seconds > 0)

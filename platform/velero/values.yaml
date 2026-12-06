@@ -46,12 +46,17 @@ nodeAgent:
     limits:
       memory: 1Gi          # kopia uploads spike during the nightly window; the k3s node has 24G
 
+# The velero server (ev-255, s142): OOMKilled at 512Mi on 2026-12-05 09:07Z while deleting an expired
+# backup (1901 items, then a kopia repository opened per volume namespace), which left the deletion stuck
+# InProgress. Its idle RSS had crept from ~100 to ~220 MiB over two weeks, the nightly backup spike ran
+# 290-360 MiB, and the 21-day peak was 451 MiB RSS (working set 507, 2026-11-20). The kill itself was
+# a sub-minute burst the 1-minute scrape never saw. Request = the idle level, limit 2x the peak.
 resources:
   requests:
     cpu: 50m
-    memory: 128Mi
+    memory: 256Mi
   limits:
-    memory: 512Mi
+    memory: 1Gi
 
 metrics:
   enabled: true            # scraped later via the monitoring stack if a ServiceMonitor is added

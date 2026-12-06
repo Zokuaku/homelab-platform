@@ -14,4 +14,5 @@ resources:
   - snmp-exporter.yaml
   - rules-cert-manager.yaml
   - rules-vault.yaml
+  - rules-containers.yaml          # ev-255: OOM kills + memory near limit, every namespace
   - networkpolicy-monitoring-ui.yaml
