@@ -69,10 +69,11 @@ spec:
             description: >-
               kubectl -n velero get deletebackuprequests.velero.io - a request InProgress for hours,
               or none for a backup past its .status.expiration, is stuck. A Velero restart (ContainerOOMKilled)
-              does not resume an InProgress deletion: re-issue it with
+              does not resume an InProgress deletion. Re-issuing it is a HUMAN step - 'velero backup delete'
+              is locked for the agent (the private operations repository, services/velero STATE risk_envelope): the operator runs
               kubectl -n velero exec deploy/velero -c velero -- /velero backup delete <name> --confirm
-              (it replaces the stuck request). Expired backups keep their kopia data in the MinIO bucket
-              until then.
+              (a new request replaces the stuck one). Expired backups keep their kopia data in the MinIO
+              bucket until then.
         - alert: ObserverJobStale
           # a job that has not run since the observer booted (last run 0) is not judged
           expr: ((time() - afda_job_last_success_timestamp_seconds) > (afda_job_expected_interval_seconds * 1.1 + 7200)) and on (unit) (afda_job_last_run_timestamp_seconds > 0)
