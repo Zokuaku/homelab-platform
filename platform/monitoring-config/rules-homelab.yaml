@@ -71,8 +71,9 @@ spec:
               or none for a backup past its .status.expiration, is stuck. A Velero restart (ContainerOOMKilled)
               does not resume an InProgress deletion. Re-issuing it is a HUMAN step - 'velero backup delete'
               is locked for the agent (the private operations repository, services/velero STATE risk_envelope): the operator runs
-              kubectl -n velero exec deploy/velero -c velero -- /velero backup delete <name> --confirm
-              (a new request replaces the stuck one). Expired backups keep their kopia data in the MinIO
+              kubectl -n velero exec $(kubectl -n velero get pod -l name=velero -o name) -c velero --
+              /velero backup delete <name> --confirm (a new request replaces the stuck one; not
+              deploy/velero - its selector also matches the node-agent pods). Expired backups keep their kopia data in the MinIO
               bucket until then.
         - alert: ObserverJobStale
           # a job that has not run since the observer booted (last run 0) is not judged
